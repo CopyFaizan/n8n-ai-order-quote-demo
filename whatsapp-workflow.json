@@ -1,0 +1,235 @@
+{
+  "name": "WhatsApp Lead Workflow (Portfolio Demo)",
+  "nodes": [
+    {
+      "id": "66c1bc84-0520-443b-9f66-82027401e456",
+      "name": "WhatsApp Event Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.1,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "whatsapp-lead-demo",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "webhookId": "4a7e567e-d2fd-4be3-b2cd-0c78a6df9336"
+    },
+    {
+      "id": "ebcb7764-0136-4ea1-bfa0-cac467abb285",
+      "name": "Normalize WhatsApp Event",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        220,
+        0
+      ],
+      "parameters": {
+        "jsCode": "const event = $input.first().json.body ?? {};\nconst direction = typeof event.direction === 'string' ? event.direction.toLowerCase() : '';\nconst contactId = typeof event.contactId === 'string' ? event.contactId.trim() : '';\nconst message = typeof event.message === 'string' ? event.message.trim() : '';\nconst valid = direction === 'inbound' && /^[a-zA-Z0-9_-]{1,80}$/.test(contactId) && message.length > 0 && message.length <= 2000;\n\n// Synthetic contact and conversation data replaces CRM reads.\nconst knownContact = contactId === 'demo-contact-001';\nconst history = knownContact ? ['The lead previously asked about onboarding.'] : [];\n// Set true only after configuring your own Claude credential in n8n.\nconst enableClaude = false;\nreturn [{ json: {\n  valid,\n  reason: direction !== 'inbound' ? 'not_inbound' : 'invalid_payload',\n  contactId,\n  message,\n  crmAction: knownContact ? 'update_existing_contact' : 'create_contact',\n  history,\n  useClaude: valid && enableClaude\n} }];"
+      }
+    },
+    {
+      "id": "9e81c029-1c9e-411b-94a3-3ba2a88b5c1f",
+      "name": "Use Claude",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        440,
+        0
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "124de52a-e157-4eda-9450-7d63b15babee",
+              "leftValue": "={{ $json.useClaude }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "bcac816d-07f7-4c9a-aeb5-c883f8412a16",
+      "name": "Draft WhatsApp Reply",
+      "type": "@n8n/n8n-nodes-langchain.chainLlm",
+      "typeVersion": 1.9,
+      "position": [
+        680,
+        -140
+      ],
+      "parameters": {
+        "promptType": "define",
+        "text": "={{ JSON.stringify({ message: $json.message, conversationContext: $json.history }) }}",
+        "messages": {
+          "messageValues": [
+            {
+              "message": "Write a brief WhatsApp reply. Use the supplied context when relevant. Ask one clear question if details are missing. Do not promise prices or bookings. Return only the reply."
+            }
+          ]
+        },
+        "batching": {}
+      }
+    },
+    {
+      "id": "23ed8bd3-fb11-4426-b51f-41ac695084d9",
+      "name": "Claude Chat Model",
+      "type": "@n8n/n8n-nodes-langchain.lmChatAnthropic",
+      "typeVersion": 1.6,
+      "position": [
+        680,
+        80
+      ],
+      "parameters": {
+        "options": {}
+      }
+    },
+    {
+      "id": "49a52735-4fb7-454e-b3a2-b07c26fed365",
+      "name": "Preview Claude Reply",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        920,
+        -140
+      ],
+      "parameters": {
+        "jsCode": "const lead = $('Normalize WhatsApp Event').first().json;\nconst result = $input.first().json;\nreturn [{ json: { status: 'preview', contactId: lead.contactId, crmAction: lead.crmAction, reply: result.text, mode: 'claude' } }];"
+      }
+    },
+    {
+      "id": "28840885-2b8d-429c-a9e3-38f73950377b",
+      "name": "Preview Fixture Reply",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        680,
+        230
+      ],
+      "parameters": {
+        "jsCode": "const lead = $input.first().json;\nif (!lead.valid) return [{ json: { status: 'ignored', reason: lead.reason, mode: 'fixture' } }];\nconst reply = lead.history.length\n  ? 'Thanks for following up. What would you like to know about onboarding?'\n  : 'Thanks for reaching out. What can we help you with today?';\nreturn [{ json: { status: 'preview', contactId: lead.contactId, crmAction: lead.crmAction, reply, mode: 'fixture' } }];"
+      }
+    },
+    {
+      "id": "4017dec1-f223-4105-a1ce-3af14a834b7b",
+      "name": "Return Preview",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.4,
+      "position": [
+        1140,
+        0
+      ],
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ $json }}",
+        "options": {}
+      }
+    }
+  ],
+  "connections": {
+    "WhatsApp Event Webhook": {
+      "main": [
+        [
+          {
+            "node": "Normalize WhatsApp Event",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Normalize WhatsApp Event": {
+      "main": [
+        [
+          {
+            "node": "Use Claude",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Use Claude": {
+      "main": [
+        [
+          {
+            "node": "Draft WhatsApp Reply",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Preview Fixture Reply",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Draft WhatsApp Reply": {
+      "main": [
+        [
+          {
+            "node": "Preview Claude Reply",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Claude Chat Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Draft WhatsApp Reply",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Preview Claude Reply": {
+      "main": [
+        [
+          {
+            "node": "Return Preview",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Preview Fixture Reply": {
+      "main": [
+        [
+          {
+            "node": "Return Preview",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  }
+}
