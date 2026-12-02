@@ -28,6 +28,6 @@ curl -X POST http://localhost:5678/webhook-test/whatsapp-lead-demo \
 
 Try a different fictional contact ID to see the planned `create_contact` action. Use `"direction":"outbound"` to see the event ignored.
 
-## Optional Claude preview
+## Where Claude fits
 
-Set up your own Anthropic credential in the **Claude Chat Model** node, select a model available to your account, then set `enableClaude` to `true` in **Normalize WhatsApp Event**. The Claude branch uses the same fictional contact context and only returns a preview. Use synthetic input when testing.
+In the original workflow, Claude received the inbound message and recent conversation context before the reply went to WhatsApp. This demo uses a fixed reply so it runs without credentials. To try a model-generated preview in your own instance, add a Basic LLM Chain and a Claude Chat Model after **Normalize WhatsApp Event**, pass the message and history to the chain, and preview the output. A short demo instruction is: “Write a brief WhatsApp reply using the supplied context. Ask one clear question if needed. Return only the reply.”
