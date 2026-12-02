@@ -1,0 +1,134 @@
+{
+  "name": "AI Order Quote Webhook",
+  "nodes": [
+    {
+      "id": "29ee43af-3ef4-4dca-b9c0-d6175918f7f4",
+      "name": "Quote Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.1,
+      "position": [
+        0,
+        0
+      ],
+      "webhookId": "aff5d52d-321b-4dac-86c8-779d7173ccb8",
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "ai-order-quote-demo",
+        "responseMode": "responseNode",
+        "options": {}
+      }
+    },
+    {
+      "id": "f68b8a3e-d205-4c22-99b3-da95e2540586",
+      "name": "Quote Agent",
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 2.2,
+      "position": [
+        260,
+        0
+      ],
+      "parameters": {
+        "promptType": "define",
+        "text": "={{ $json.body.message }}",
+        "options": {
+          "systemMessage": "You help calculate simple order quotes. When the user supplies a quantity and a USD unit price, use the Calculator tool to multiply them and return a one-sentence total in USD. If either value is missing, ask for it. Do not infer prices, taxes, discounts, or shipping."
+        }
+      }
+    },
+    {
+      "id": "ca8290ef-5bb0-425b-8591-69218c8733d3",
+      "name": "OpenAI Chat Model",
+      "type": "@n8n/n8n-nodes-langchain.lmChatOpenAi",
+      "typeVersion": 1.3,
+      "position": [
+        220,
+        220
+      ],
+      "parameters": {
+        "model": {
+          "__rl": true,
+          "mode": "list",
+          "value": "gpt-4.1-mini"
+        },
+        "builtInTools": {},
+        "options": {}
+      }
+    },
+    {
+      "id": "12e9d44d-ce00-46e8-b2ee-5dbd13ca530e",
+      "name": "Calculator",
+      "type": "@n8n/n8n-nodes-langchain.toolCalculator",
+      "typeVersion": 1,
+      "position": [
+        440,
+        220
+      ],
+      "parameters": {}
+    },
+    {
+      "id": "60dc0f1e-f97d-454c-9a0d-63ff6a841a26",
+      "name": "Return Quote",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.4,
+      "position": [
+        620,
+        0
+      ],
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ { reply: $json.output } }}",
+        "options": {}
+      }
+    }
+  ],
+  "connections": {
+    "Quote Webhook": {
+      "main": [
+        [
+          {
+            "node": "Quote Agent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Quote Agent": {
+      "main": [
+        [
+          {
+            "node": "Return Quote",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "OpenAI Chat Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Quote Agent",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Calculator": {
+      "ai_tool": [
+        [
+          {
+            "node": "Quote Agent",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  }
+}
